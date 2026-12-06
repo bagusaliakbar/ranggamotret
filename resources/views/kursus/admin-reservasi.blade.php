@@ -257,6 +257,20 @@
                                         </select>
                                     </form>
 
+                                    <!-- Reset Jawaban Kuis Peserta -->
+                                    @if(($r->quiz_attempts_count ?? 0) > 0 || ($r->has_sertifikat ?? false))
+                                        <form method="POST" action="{{ route('admin.courses.reservations.reset-quiz', $r->id) }}"
+                                              onsubmit="return confirm('Reset semua jawaban kuis peserta ini? Sertifikat yang sudah terbit (jika ada) juga akan dicabut, sementara progres materi tetap utuh.')">
+                                            @csrf
+                                            <button type="submit"
+                                                    class="px-2.5 py-1.5 rounded-xl bg-amber-50 hover:bg-amber-600 hover:text-white text-amber-800 border border-amber-200 font-extrabold text-[11px] inline-flex items-center gap-1 transition-all shadow-2xs"
+                                                    title="Reset jawaban kuis peserta ({{ $r->quiz_attempts_count ?? 0 }} percobaan)">
+                                                <i class="ph-duotone ph-arrows-counter-clockwise text-xs"></i>
+                                                <span>Reset Kuis</span>
+                                            </button>
+                                        </form>
+                                    @endif
+
                                     <!-- Cetak Invoice jika ada -->
                                     @if($r->invoice)
                                         <a href="{{ route('invoices.show', $r->invoice->id) }}" target="_blank" 

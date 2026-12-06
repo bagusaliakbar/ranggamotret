@@ -207,6 +207,7 @@ Route::middleware(['auth', 'role:owner'])->prefix('admin')->name('admin.')->grou
     Route::get('/courses', [KursusController::class, 'adminIndex'])->name('courses.index');
     Route::get('/courses/reservations', [KursusController::class, 'adminReservations'])->name('courses.reservations.index');
     Route::post('/courses/reservations/{id}/status', [KursusController::class, 'adminUpdateReservationStatus'])->name('courses.reservations.update-status');
+    Route::post('/courses/reservations/{id}/reset-quiz', [KursusController::class, 'adminResetQuizAnswers'])->name('courses.reservations.reset-quiz');
     Route::post('/courses', [KursusController::class, 'storeCourse'])->name('courses.store');
     Route::put('/courses/{id}', [KursusController::class, 'updateCourse'])->name('courses.update');
     Route::delete('/courses/{id}', [KursusController::class, 'destroyCourse'])->name('courses.destroy');

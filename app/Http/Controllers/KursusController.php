@@ -370,7 +370,7 @@ class KursusController extends Controller
         $kursusId = $request->query('kursus_id');
 
         $query = Pembayaran::whereNotNull('kursus_id')
-            ->with(['user', 'kursus.instruktur', 'invoice', 'reservasi']);
+            ->with(['user', 'kursus.instruktur', 'kursus.moduls.quizs', 'invoice', 'reservasi']);
 
         if ($search) {
             $query->where(function ($q) use ($search) {
@@ -404,6 +404,17 @@ class KursusController extends Controller
         }
 
         $reservations = $query->latest('id')->paginate(12)->withQueryString();
+
+        $reservations->getCollection()->transform(function ($r) {
+            $quizIds = $r->kursus ? $r->kursus->moduls->flatMap->quizs->pluck('id') : collect();
+            $r->quiz_attempts_count = $quizIds->isNotEmpty()
+                ? QuizAttempt::where('user_id', $r->user_id)->whereIn('quiz_id', $quizIds)->count()
+                : 0;
+            $r->has_sertifikat = Sertifikat::where('user_id', $r->user_id)
+                ->where('kursus_id', $r->kursus_id)
+                ->exists();
+            return $r;
+        });
 
         // Metrik statistik pendaftaran kursus
         $totalReservations = Pembayaran::whereNotNull('kursus_id')->count();
@@ -494,6 +505,52 @@ class KursusController extends Controller
         ]);
 
         return back()->with('success', "Status reservasi kursus {$pembayaran->nomor_transaksi} berhasil diubah menjadi: {$newStatus}.");
+    }
+
+    /**
+     * Mereset riwayat jawaban kuis peserta pada suatu kursus serta mencabut sertifikat jika sudah terbit
+     */
+    public function adminResetQuizAnswers(Request $request, $id)
+    {
+        $pembayaran = Pembayaran::with(['user', 'kursus.moduls.quizs', 'reservasi'])
+            ->whereNotNull('kursus_id')
+            ->findOrFail($id);
+
+        $quizIds = $pembayaran->kursus
+            ? $pembayaran->kursus->moduls->flatMap->quizs->pluck('id')
+            : collect();
+
+        $deletedAttempts = $quizIds->isNotEmpty()
+            ? QuizAttempt::where('user_id', $pembayaran->user_id)->whereIn('quiz_id', $quizIds)->delete()
+            : 0;
+
+        $deletedCerts = Sertifikat::where('user_id', $pembayaran->user_id)
+            ->where('kursus_id', $pembayaran->kursus_id)
+            ->delete();
+
+        Reservasi::where('user_id', $pembayaran->user_id)
+            ->where('kursus_id', $pembayaran->kursus_id)
+            ->where('tipe', 'kursus')
+            ->where('status', 'Selesai')
+            ->update(['status' => 'Dibayar']);
+
+        if ($deletedAttempts === 0 && $deletedCerts === 0) {
+            return back()->with('success', 'Peserta belum memiliki riwayat jawaban kuis atau sertifikat untuk direset.');
+        }
+
+        $courseName = $pembayaran->kursus->nama ?? 'Kursus Akademi';
+        $userName = $pembayaran->user->name ?? 'Peserta';
+
+        Notifikasi::create([
+            'user_id' => $pembayaran->user_id,
+            'judul' => 'Jawaban Kuis Kursus Direset',
+            'pesan' => "Riwayat jawaban kuis Anda pada kursus {$courseName} telah direset oleh Owner. Silakan kerjakan ulang kuis evaluasi dengan nilai minimal " . Kursus::MIN_CERTIFICATE_SCORE . '.',
+            'link' => route('student.learn', $pembayaran->kursus_id),
+        ]);
+
+        $certInfo = $deletedCerts > 0 ? ' dan sertifikat kelulusan dicabut' : '';
+
+        return back()->with('success', "Berhasil mereset {$deletedAttempts} riwayat jawaban kuis untuk {$userName}{$certInfo}. Progres materi tetap utuh.");
     }
 
     /**
