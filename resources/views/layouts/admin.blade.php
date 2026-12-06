@@ -373,10 +373,23 @@
                         },
                         init() {
                             // Polling berkala setiap 5 detik tanpa perlu reload browser
-                            setInterval(() => {
-                                fetch('{{ route('notifications.poll') }}', { credentials: 'same-origin' })
-                                    .then(res => res.json())
+                            const pollTimer = setInterval(() => {
+                                fetch('{{ route('notifications.poll') }}', {
+                                    credentials: 'same-origin',
+                                    headers: {
+                                        'Accept': 'application/json',
+                                        'X-Requested-With': 'XMLHttpRequest'
+                                    }
+                                })
+                                    .then(res => {
+                                        if (res.status === 401 || !res.ok) {
+                                            clearInterval(pollTimer);
+                                            return null;
+                                        }
+                                        return res.json();
+                                    })
                                     .then(data => {
+                                        if (!data) return;
                                         if (this.hasInitialized && data.latest_id > this.latestId && data.unread_count > 0) {
                                             if (this.soundEnabled) {
                                                 this.playChime();

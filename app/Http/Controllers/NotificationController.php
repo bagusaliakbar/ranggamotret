@@ -19,6 +19,10 @@ class NotificationController extends Controller
      */
     public function poll(Request $request)
     {
+        if (!$request->expectsJson() && !$request->ajax()) {
+            return redirect()->route('notifications.index');
+        }
+
         $user = Auth::user();
         $unreadCount = $user->unreadNotificationsCount();
         $latestNotifs = $user->notifikasis()->latest()->take(5)->get();

@@ -34,6 +34,10 @@ class AuthController extends Controller
                 return back()->withErrors(['email' => 'Akun Anda dinonaktifkan. Silakan hubungi admin.']);
             }
 
+            if (str_contains((string) session('url.intended'), '/notifications/poll')) {
+                session()->forget('url.intended');
+            }
+
             $defaultRoute = $this->getDashboardRouteByRole();
             return redirect()->intended($defaultRoute)->with('success', 'Selamat datang kembali, ' . $user->name . '!');
         }
