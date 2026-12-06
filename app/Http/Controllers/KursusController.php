@@ -253,6 +253,7 @@ class KursusController extends Controller
 
         $allCompleted = ($progressPercentage >= 100 || ($totalMateris > 0 && $completedMateris >= $totalMateris));
         $sertifikat = Sertifikat::where('user_id', $user->id)->where('kursus_id', $kursusId)->first();
+        $certificateEligibility = $kursus->certificateEligibilityFor($user->id);
 
         $completedMateriIds = MateriProgress::where('user_id', $user->id)
             ->where('is_completed', true)
@@ -270,6 +271,7 @@ class KursusController extends Controller
             'progressPercentage',
             'allCompleted',
             'sertifikat',
+            'certificateEligibility',
             'completedMateriIds'
         ));
     }
@@ -300,7 +302,19 @@ class KursusController extends Controller
             return redirect()->route('student.certificate.show', $cert->id);
         }
 
-        $kursus = Kursus::findOrFail($kursusId);
+        $kursus = Kursus::with(['moduls.materis', 'moduls.quizs'])->findOrFail($kursusId);
+        $eligibility = $kursus->certificateEligibilityFor($user->id);
+
+        if (!$eligibility['eligible']) {
+            $redirectParams = [$kursus->id];
+            if (!empty($eligibility['next_quiz_id'])) {
+                $redirectParams['quiz_id'] = $eligibility['next_quiz_id'];
+            }
+
+            return redirect()->route('student.learn', $redirectParams)
+                ->with('error', $eligibility['reason']);
+        }
+
         $certNumber = 'CERT-RM-' . date('Y') . '-' . str_pad(rand(1000, 9999), 4, '0', STR_PAD_LEFT);
         $verifyCode = 'VERIFY-RM-' . strtoupper(substr(md5(uniqid()), 0, 10));
 
@@ -310,7 +324,7 @@ class KursusController extends Controller
             'nomor_sertifikat' => $certNumber,
             'kode_verifikasi' => $verifyCode,
             'tanggal_terbit' => Carbon::now()->format('Y-m-d'),
-            'nilai_akhir' => 90.00,
+            'nilai_akhir' => $eligibility['final_score'],
         ]);
 
         Reservasi::where('user_id', $user->id)

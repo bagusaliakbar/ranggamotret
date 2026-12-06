@@ -6,6 +6,14 @@
 @php
     $allCompleted = $allCompleted ?? false;
     $sertifikat = $sertifikat ?? null;
+    $certificateEligibility = $certificateEligibility ?? [
+        'eligible' => $allCompleted,
+        'min_score' => 75,
+        'has_quizzes' => false,
+        'average_score' => null,
+        'next_quiz_id' => null,
+        'reason' => null,
+    ];
     $completedMateriIds = $completedMateriIds ?? [];
     $activeType = $activeType ?? 'materi';
     $progressPercentage = $progressPercentage ?? 0;
@@ -49,6 +57,30 @@
      }">
     <div class="space-y-6">
 
+        @if(session('error'))
+            <div class="p-4 rounded-2xl bg-rose-50 border border-rose-200 text-rose-800 text-xs font-bold flex items-center justify-between gap-3 shadow-xs">
+                <div class="flex items-center gap-2.5">
+                    <i class="ph-duotone ph-warning-circle text-lg text-rose-600 shrink-0"></i>
+                    <span>{{ session('error') }}</span>
+                </div>
+                <button type="button" @click="$el.parentElement.remove()" class="text-rose-600 hover:text-rose-900">
+                    <i class="ph ph-x"></i>
+                </button>
+            </div>
+        @endif
+
+        @if(session('success'))
+            <div class="p-4 rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-bold flex items-center justify-between gap-3 shadow-xs">
+                <div class="flex items-center gap-2.5">
+                    <i class="ph-duotone ph-check-circle text-lg text-emerald-600 shrink-0"></i>
+                    <span>{{ session('success') }}</span>
+                </div>
+                <button type="button" @click="$el.parentElement.remove()" class="text-emerald-600 hover:text-emerald-900">
+                    <i class="ph ph-x"></i>
+                </button>
+            </div>
+        @endif
+
         <!-- Top Studio Classroom Bar -->
         <div class="clean-card p-4 sm:p-6 rounded-3xl bg-white border border-slate-200 shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-4">
             <div class="space-y-1.5">
@@ -80,17 +112,40 @@
                 </div>
 
                 <!-- Certificate Actions -->
-                @if($allCompleted && !$sertifikat)
+                @if($sertifikat)
+                    <a href="{{ route('student.certificate.show', $sertifikat->id) }}" target="_blank" class="px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs shadow-md flex items-center gap-1.5 transition-all">
+                        <i class="ph-duotone ph-certificate text-base"></i> Sertifikat Saya
+                    </a>
+                @elseif($certificateEligibility['eligible'])
                     <form method="POST" action="{{ route('student.certificate.issue', $kursus->id) }}">
                         @csrf
                         <button type="submit" class="px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs shadow-md flex items-center gap-1.5 transition-all animate-bounce">
-                            <i class="fa-solid fa-award"></i> Klaim Sertifikat
+                            <i class="ph-duotone ph-certificate text-base"></i> Klaim Sertifikat
                         </button>
                     </form>
-                @elseif($sertifikat)
-                    <a href="{{ route('student.certificate.show', $sertifikat->id) }}" target="_blank" class="px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs shadow-md flex items-center gap-1.5 transition-all">
-                        <i class="fa-solid fa-award"></i> Sertifikat Saya
-                    </a>
+                @elseif($allCompleted && $certificateEligibility['has_quizzes'])
+                    <div class="flex flex-wrap items-center gap-2.5 px-3.5 py-2 rounded-2xl bg-amber-50 border border-amber-200 text-amber-900 text-xs">
+                        <div class="flex items-center gap-2">
+                            <i class="ph-duotone ph-warning-circle text-base text-amber-600 shrink-0"></i>
+                            <div class="leading-tight">
+                                <div class="font-extrabold">Sertifikat belum aktif (Min. nilai {{ $certificateEligibility['min_score'] }})</div>
+                                <div class="text-[11px] text-amber-700 font-medium">
+                                    @if(!is_null($certificateEligibility['average_score']))
+                                        Nilai terbaik saat ini: <strong>{{ $certificateEligibility['average_score'] }}</strong>. Ulangi kuis hingga lulus.
+                                    @else
+                                        Selesaikan kuis evaluasi dengan nilai minimal {{ $certificateEligibility['min_score'] }}.
+                                    @endif
+                                </div>
+                            </div>
+                        </div>
+                        @if(!empty($certificateEligibility['next_quiz_id']))
+                            <a href="{{ route('student.learn', [$kursus->id, 'quiz_id' => $certificateEligibility['next_quiz_id']]) }}"
+                               class="px-3 py-1.5 rounded-xl bg-amber-600 hover:bg-amber-700 text-white font-bold text-[11px] inline-flex items-center gap-1 transition-colors">
+                                <i class="ph-duotone ph-arrows-clockwise text-xs"></i>
+                                <span>{{ !is_null($certificateEligibility['average_score']) ? 'Ulangi Kuis' : 'Kerjakan Kuis' }}</span>
+                            </a>
+                        @endif
+                    </div>
                 @endif
             </div>
         </div>
@@ -112,7 +167,7 @@
                                 </span>
                                 <h2 class="text-xl sm:text-2xl font-black text-slate-900 tracking-tight mt-1">{{ $activeQuiz->judul }}</h2>
                                 <p class="text-xs text-slate-500 font-medium">
-                                    Durasi: <strong class="text-slate-800">{{ $activeQuiz->durasi_menit ?? 15 }} Menit</strong> • Passing Grade: <strong class="text-slate-800">{{ $activeQuiz->passing_grade ?? 75 }}%</strong> • Total: <strong class="text-slate-800">{{ $activeQuiz->soals->count() }} Pertanyaan</strong>
+                                    Durasi: <strong class="text-slate-800">{{ $activeQuiz->durasi_menit ?? 15 }} Menit</strong> • Nilai Minimal Lulus: <strong class="text-slate-800">{{ max(75, (int) ($activeQuiz->passing_grade ?? 75)) }}</strong> • Total: <strong class="text-slate-800">{{ $activeQuiz->soals->count() }} Pertanyaan</strong>
                                 </p>
                             </div>
 
@@ -135,10 +190,10 @@
                                 </div>
                                 <div class="text-3xl font-black">{{ $res['score'] }} / 100</div>
                                 <div class="font-extrabold text-sm">
-                                    {{ $res['passed'] ? '🎉 Selamat! Anda Berhasil Lulus Kuis Evaluasi!' : '⚠️ Nilai Anda Belum Mencapai Passing Grade (' . $res['passing_grade'] . '%).' }}
+                                    {{ $res['passed'] ? '🎉 Selamat! Anda Berhasil Lulus Kuis Evaluasi!' : '⚠️ Nilai Anda Belum Mencapai Nilai Minimal Kelulusan (' . $res['passing_grade'] . ').' }}
                                 </div>
                                 <p class="text-xs text-slate-600 font-medium max-w-md mx-auto">
-                                    {{ $res['passed'] ? 'Pemahaman Anda pada modul ini sangat baik. Silakan lanjutkan ke modul berikutnya.' : 'Silakan tinjau kembali video dan materi bacaan, lalu ulangi kuis untuk menaikkan nilai Anda.' }}
+                                    {{ $res['passed'] ? 'Pemahaman Anda pada modul ini sangat baik. Silakan lanjutkan ke modul berikutnya atau klaim sertifikat jika seluruh materi telah selesai.' : 'Sertifikat belum dapat diterbitkan sebelum nilai mencapai minimal ' . $res['passing_grade'] . '. Silakan tinjau materi lalu ulangi kuis di bawah hingga lulus.' }}
                                 </p>
                             </div>
                         @endif
@@ -189,7 +244,16 @@
 
                                 <div class="pt-4 border-t border-slate-100">
                                     <button type="submit" class="w-full btn-dark py-3.5 rounded-2xl font-black text-xs uppercase tracking-wider shadow-lg hover:shadow-xl transition-all flex items-center justify-center gap-2">
-                                        <i class="fa-solid fa-paper-plane text-emerald-400"></i> Kirim & Evaluasi Jawaban Kuis
+                                        @if($bestAttempt && !$bestAttempt->is_passed)
+                                            <i class="ph-duotone ph-arrows-clockwise text-amber-400 text-base"></i>
+                                            <span>Ulangi &amp; Kirim Jawaban Kuis</span>
+                                        @elseif($bestAttempt)
+                                            <i class="ph-duotone ph-arrows-clockwise text-emerald-400 text-base"></i>
+                                            <span>Kerjakan Ulang Kuis</span>
+                                        @else
+                                            <i class="ph-duotone ph-paper-plane-tilt text-emerald-400 text-base"></i>
+                                            <span>Kirim &amp; Evaluasi Jawaban Kuis</span>
+                                        @endif
                                     </button>
                                 </div>
                             </form>
@@ -341,9 +405,13 @@
                                                 <i class="fa-solid fa-list-check {{ $isQuizActive ? 'text-white' : 'text-blue-600' }} text-xs shrink-0"></i>
                                                 <span class="truncate text-xs">Kuis: {{ $qz->judul }}</span>
                                             </div>
-                                            @if($attempt && $attempt->is_passed)
+                                            @if($attempt && $attempt->is_passed && (float) $attempt->nilai >= 75)
                                                 <span class="text-[9px] font-extrabold px-1.5 py-0.5 rounded bg-emerald-600 text-white shrink-0 ml-2">
                                                     {{ $attempt->nilai }}%
+                                                </span>
+                                            @elseif($attempt)
+                                                <span class="text-[9px] font-extrabold px-1.5 py-0.5 rounded bg-amber-500 text-white shrink-0 ml-2">
+                                                    {{ $attempt->nilai }}% • Ulangi
                                                 </span>
                                             @endif
                                         </a>

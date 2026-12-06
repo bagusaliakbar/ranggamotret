@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use App\Models\Kursus;
 use App\Models\Materi;
 use App\Models\MateriProgress;
 use App\Models\Quiz;
@@ -62,7 +63,8 @@ class MateriController extends Controller
         }
 
         $finalPercentage = $maxPossibleScore > 0 ? round(($totalScore / $maxPossibleScore) * 100) : 0;
-        $isPassed = $finalPercentage >= $quiz->passing_grade;
+        $passingGrade = max(Kursus::MIN_CERTIFICATE_SCORE, (int) ($quiz->passing_grade ?? Kursus::MIN_CERTIFICATE_SCORE));
+        $isPassed = $finalPercentage >= $passingGrade;
 
         QuizAttempt::create([
             'quiz_id' => $quiz->id,
@@ -74,7 +76,7 @@ class MateriController extends Controller
         Notifikasi::create([
             'user_id' => Auth::id(),
             'judul' => 'Hasil Quiz: ' . $quiz->judul,
-            'pesan' => 'Anda memperoleh nilai ' . $finalPercentage . '% (' . ($isPassed ? 'Lulus' : 'Belum Lulus') . ').',
+            'pesan' => 'Anda memperoleh nilai ' . $finalPercentage . ' (Minimal Lulus: ' . $passingGrade . ' — ' . ($isPassed ? 'Lulus' : 'Belum Lulus, silakan ulangi') . ').',
             'link' => '/student/courses/' . $quiz->modul->kursus_id . '/learn?quiz_id=' . $quiz->id,
         ]);
 
@@ -82,7 +84,7 @@ class MateriController extends Controller
             ->with('quiz_result', [
                 'score' => $finalPercentage,
                 'passed' => $isPassed,
-                'passing_grade' => $quiz->passing_grade
+                'passing_grade' => $passingGrade
             ]);
     }
 
