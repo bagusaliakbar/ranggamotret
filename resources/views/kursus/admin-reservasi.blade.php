@@ -112,10 +112,8 @@
                 <select name="status" onchange="this.form.submit()" 
                         class="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-slate-900 focus:border-transparent bg-white font-medium">
                     <option value="">Semua Status</option>
-                    <option value="Dibayar" {{ $status === 'Dibayar' ? 'selected' : '' }}>Dibayar (Lunas)</option>
-                    <option value="Menunggu Verifikasi" {{ $status === 'Menunggu Verifikasi' ? 'selected' : '' }}>Menunggu Verifikasi</option>
                     <option value="Belum Dibayar" {{ $status === 'Belum Dibayar' ? 'selected' : '' }}>Belum Dibayar</option>
-                    <option value="Ditolak" {{ $status === 'Ditolak' ? 'selected' : '' }}>Ditolak</option>
+                    <option value="Dibayar" {{ $status === 'Dibayar' ? 'selected' : '' }}>Dibayar (Lunas)</option>
                     <option value="Dibatalkan" {{ $status === 'Dibatalkan' ? 'selected' : '' }}>Dibatalkan</option>
                 </select>
             </div>
@@ -250,11 +248,12 @@
                                         @csrf
                                         <select name="status" onchange="this.form.submit()" 
                                                 class="px-2.5 py-1.5 rounded-xl bg-slate-50 hover:bg-slate-100 border border-slate-200 text-[11px] text-slate-900 font-bold focus:bg-white focus:outline-none transition-all cursor-pointer">
-                                            <option value="Menunggu Verifikasi" {{ $r->status === 'Menunggu Verifikasi' ? 'selected' : '' }}>Menunggu Verifikasi</option>
-                                            <option value="Dibayar" {{ $r->status === 'Dibayar' ? 'selected' : '' }}>Setujui (Lunas)</option>
+                                            @if(!in_array($r->status, ['Belum Dibayar', 'Dibayar', 'Dibatalkan']))
+                                                <option value="{{ $r->status }}" selected disabled>{{ $r->status }}</option>
+                                            @endif
                                             <option value="Belum Dibayar" {{ $r->status === 'Belum Dibayar' ? 'selected' : '' }}>Belum Dibayar</option>
-                                            <option value="Ditolak" {{ $r->status === 'Ditolak' ? 'selected' : '' }}>Tolak Pembayaran</option>
-                                            <option value="Dibatalkan" {{ $r->status === 'Dibatalkan' ? 'selected' : '' }}>Batalkan</option>
+                                            <option value="Dibayar" {{ $r->status === 'Dibayar' ? 'selected' : '' }}>Dibayar (Lunas)</option>
+                                            <option value="Dibatalkan" {{ $r->status === 'Dibatalkan' ? 'selected' : '' }}>Dibatalkan</option>
                                         </select>
                                     </form>
 

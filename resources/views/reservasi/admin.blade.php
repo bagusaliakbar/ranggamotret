@@ -191,6 +191,9 @@
                                             @csrf
                                             <select name="status" onchange="this.form.submit()"
                                                 class="px-2.5 py-1.5 rounded-xl bg-slate-50 hover:bg-slate-100 border border-slate-200 text-[11px] text-slate-900 font-bold focus:bg-white focus:outline-none transition-all cursor-pointer">
+                                                @if(!in_array($b->status, $statuses))
+                                                    <option value="{{ $b->status }}" selected disabled>{{ $b->status }}</option>
+                                                @endif
                                                 @foreach($statuses as $st)
                                                     <option value="{{ $st }}" {{ $b->status === $st ? 'selected' : '' }}>{{ $st }}
                                                     </option>

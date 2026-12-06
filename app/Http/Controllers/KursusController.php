@@ -376,7 +376,13 @@ class KursusController extends Controller
         }
 
         if ($status) {
-            $query->where('status', $status);
+            if ($status === 'Belum Dibayar') {
+                $query->whereIn('status', ['Belum Dibayar', 'Menunggu Pembayaran', 'Menunggu Verifikasi', 'pending']);
+            } elseif ($status === 'Dibatalkan') {
+                $query->whereIn('status', ['Dibatalkan', 'Ditolak']);
+            } else {
+                $query->where('status', $status);
+            }
         }
 
         if ($kursusId) {
@@ -388,7 +394,7 @@ class KursusController extends Controller
         // Metrik statistik pendaftaran kursus
         $totalReservations = Pembayaran::whereNotNull('kursus_id')->count();
         $totalLunas = Pembayaran::whereNotNull('kursus_id')->where('status', 'Dibayar')->count();
-        $totalMenunggu = Pembayaran::whereNotNull('kursus_id')->whereIn('status', ['Menunggu Pembayaran', 'Menunggu Verifikasi', 'pending'])->count();
+        $totalMenunggu = Pembayaran::whereNotNull('kursus_id')->whereIn('status', ['Belum Dibayar', 'Menunggu Pembayaran', 'Menunggu Verifikasi', 'pending'])->count();
         $totalPendapatanKursus = Pembayaran::whereNotNull('kursus_id')->where('status', 'Dibayar')->sum('jumlah');
 
         $allCourses = Kursus::orderBy('nama')->get();
@@ -412,7 +418,7 @@ class KursusController extends Controller
     public function adminUpdateReservationStatus(Request $request, $id)
     {
         $request->validate([
-            'status' => 'required|in:Dibayar,Menunggu Pembayaran,Menunggu Verifikasi,Belum Dibayar,Ditolak,Dibatalkan',
+            'status' => 'required|in:Belum Dibayar,Dibayar,Dibatalkan',
         ]);
 
         $pembayaran = Pembayaran::whereNotNull('kursus_id')->findOrFail($id);
@@ -437,6 +443,10 @@ class KursusController extends Controller
                 'lokasi' => 'Online Classroom LMS',
             ]);
 
+            if ($reservasiKursus->status !== 'Dibayar') {
+                $reservasiKursus->update(['status' => 'Dibayar']);
+            }
+
             if (empty($pembayaran->reservasi_id)) {
                 $pembayaran->reservasi_id = $reservasiKursus->id;
             }
@@ -456,6 +466,8 @@ class KursusController extends Controller
                     'status_pembayaran' => 'LUNAS',
                 ]
             );
+        } elseif ($pembayaran->reservasi) {
+            $pembayaran->reservasi->update(['status' => $newStatus]);
         }
         $pembayaran->save();
 

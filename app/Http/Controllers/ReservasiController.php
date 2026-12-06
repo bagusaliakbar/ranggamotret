@@ -332,7 +332,7 @@ class ReservasiController extends Controller
         }
 
         $bookings = $query->latest()->paginate(15)->withQueryString();
-        $statuses = ['Menunggu Konfirmasi', 'Disetujui', 'Ditolak', 'Menunggu Pembayaran', 'Dibayar', 'Terjadwal', 'Pemotretan Selesai', 'Selesai', 'Dibatalkan'];
+        $statuses = ['Menunggu Konfirmasi', 'Terjadwal', 'Pemotretan Selesai', 'Selesai', 'Dibatalkan'];
 
         // Metrik statistik khusus fotografi
         $baseFotografi = Reservasi::where(function ($q) {
@@ -370,7 +370,7 @@ class ReservasiController extends Controller
     public function adminUpdateStatus(Request $request, $id)
     {
         $request->validate([
-            'status' => 'required|string',
+            'status' => 'required|in:Menunggu Konfirmasi,Terjadwal,Pemotretan Selesai,Selesai,Dibatalkan',
         ]);
 
         $booking = Reservasi::findOrFail($id);
