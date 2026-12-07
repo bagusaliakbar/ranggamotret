@@ -86,8 +86,15 @@
                         </span>
                     </div>
                     <div>
-                        <span class="text-slate-500 block mb-1">Alamat / Venue:</span>
+                        <span class="text-slate-500 block mb-1">Alamat / Venue ({{ $booking->jenis_lokasi ?? 'Outdoor' }}):</span>
                         <span class="text-slate-700 font-medium">{{ $booking->lokasi ?: 'Studio RanggaMotret' }}</span>
+                    </div>
+                    <div>
+                        <span class="text-slate-500 block mb-1">Tim Fotografer Bertugas:</span>
+                        <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-900 text-white font-bold text-[11px]">
+                            <i class="ph-duotone ph-users-three text-xs"></i>
+                            <span>{{ $booking->tim ?? 'Tim 1' }}</span>
+                        </span>
                     </div>
                     <div>
                         <span class="text-slate-500 block mb-1">Kebutuhan Khusus:</span>

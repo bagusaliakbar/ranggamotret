@@ -177,6 +177,16 @@
                                         <i class="ph-duotone ph-map-pin text-slate-400"></i>
                                         <span title="{{ $b->lokasi }}">{{ $b->lokasi ?: 'Studio RanggaMotret' }}</span>
                                     </div>
+                                    <div class="mt-1.5 flex flex-wrap items-center gap-1.5">
+                                        <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-slate-900 text-white text-[10px] font-bold">
+                                            <i class="ph-duotone ph-users-three text-[11px]"></i>
+                                            <span>{{ $b->tim ?? 'Tim 1' }}</span>
+                                        </span>
+                                        <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md border text-[10px] font-bold {{ ($b->jenis_lokasi ?? 'Outdoor') === 'Indoor' ? 'bg-indigo-50 text-indigo-700 border-indigo-200' : 'bg-emerald-50 text-emerald-700 border-emerald-200' }}">
+                                            <i class="ph-duotone {{ ($b->jenis_lokasi ?? 'Outdoor') === 'Indoor' ? 'ph-house-line' : 'ph-sun-horizon' }} text-[11px]"></i>
+                                            <span>{{ $b->jenis_lokasi ?? 'Outdoor' }}</span>
+                                        </span>
+                                    </div>
                                 </td>
                                 <td class="p-4 text-center">
                                     <span

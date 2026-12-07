@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Model;
 
 /**
@@ -13,6 +14,16 @@ use Illuminate\Database\Eloquent\Model;
  */
 class Reservasi extends Model
 {
+    public const TEAMS = ['Tim 1', 'Tim 2', 'Tim 3'];
+    public const LOCATION_TYPES = ['Indoor', 'Outdoor'];
+    public const ACTIVE_BOOKING_STATUSES = [
+        'Menunggu Konfirmasi',
+        'Menunggu Pembayaran',
+        'Disetujui',
+        'Dibayar',
+        'Terjadwal',
+    ];
+
     protected $table = 'reservasi';
 
     protected $fillable = [
@@ -26,6 +37,8 @@ class Reservasi extends Model
         'tanggal',
         'waktu',
         'lokasi',
+        'jenis_lokasi',
+        'tim',
         'kebutuhan_khusus',
         'status',
     ];
@@ -143,13 +156,83 @@ class Reservasi extends Model
 
     public function scopeAktif($query)
     {
-        return $query->whereIn('status', [
-            'Menunggu Konfirmasi',
-            'Disetujui',
-            'Menunggu Pembayaran',
-            'Dibayar',
-            'Terjadwal'
-        ]);
+        return $query->whereIn('status', self::ACTIVE_BOOKING_STATUSES);
+    }
+
+    /**
+     * Mengembalikan daftar tim fotografer yang sudah terpakai pada rentang waktu yang overlap.
+     */
+    public static function getOccupiedTeams(string $tanggal, string $waktu, int $durationHours = 2, ?int $excludeId = null): array
+    {
+        $startStr = substr($waktu, 0, 5);
+        try {
+            $requestedStart = Carbon::createFromFormat('H:i', $startStr);
+        } catch (\Exception $e) {
+            $requestedStart = Carbon::parse($waktu);
+        }
+        $requestedEnd = (clone $requestedStart)->addHours(max(1, $durationHours));
+
+        $query = static::with('paket')
+            ->where(function ($q) {
+                $q->where('tipe', 'fotografi')
+                  ->orWhereNull('tipe');
+            })
+            ->where('tanggal', $tanggal)
+            ->whereIn('status', self::ACTIVE_BOOKING_STATUSES);
+
+        if ($excludeId !== null) {
+            $query->where('id', '!=', $excludeId);
+        }
+
+        $occupied = [];
+        $unassignedCount = 0;
+
+        foreach ($query->get() as $eb) {
+            if (empty($eb->waktu)) {
+                continue;
+            }
+            $existingStartTime = substr((string) $eb->waktu, 0, 5);
+            $existingDuration = (int) filter_var($eb->paket->durasi ?? '2', FILTER_SANITIZE_NUMBER_INT) ?: 2;
+            try {
+                $existingStart = Carbon::createFromFormat('H:i', $existingStartTime);
+            } catch (\Exception $e) {
+                $existingStart = Carbon::parse($existingStartTime);
+            }
+            $existingEnd = (clone $existingStart)->addHours(max(1, $existingDuration));
+
+            if ($requestedStart < $existingEnd && $requestedEnd > $existingStart) {
+                if (!empty($eb->tim) && in_array($eb->tim, self::TEAMS, true) && !in_array($eb->tim, $occupied, true)) {
+                    $occupied[] = $eb->tim;
+                } else {
+                    $unassignedCount++;
+                }
+            }
+        }
+
+        for ($i = 0; $i < $unassignedCount; $i++) {
+            foreach (self::TEAMS as $team) {
+                if (!in_array($team, $occupied, true)) {
+                    $occupied[] = $team;
+                    break;
+                }
+            }
+        }
+
+        return $occupied;
+    }
+
+    /**
+     * Mencari tim fotografer pertama yang tersedia pada tanggal dan rentang waktu tertentu.
+     */
+    public static function findAvailableTeam(string $tanggal, string $waktu, int $durationHours = 2, ?int $excludeId = null): ?string
+    {
+        $occupied = static::getOccupiedTeams($tanggal, $waktu, $durationHours, $excludeId);
+        foreach (self::TEAMS as $team) {
+            if (!in_array($team, $occupied, true)) {
+                return $team;
+            }
+        }
+        return null;
     }
 
     public function getProgressPersenAttribute(): int

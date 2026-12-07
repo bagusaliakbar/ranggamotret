@@ -20,6 +20,8 @@
             tanggal: '',
             waktu: '',
             lokasi: '',
+            jenis_lokasi: 'Outdoor',
+            tim: 'Tim 1',
             status: '',
             detail_url: ''
         },
@@ -42,6 +44,8 @@
                 tanggal: props.tanggal,
                 waktu: props.waktu,
                 lokasi: props.lokasi,
+                jenis_lokasi: props.jenis_lokasi || 'Outdoor',
+                tim: props.tim || 'Tim 1',
                 status: props.status,
                 detail_url: props.detail_url
             };
@@ -137,9 +141,13 @@
 
             <!-- Booking Info Overview -->
             <div class="p-4 rounded-2xl bg-slate-50 border border-slate-200 space-y-2 text-xs">
-                <div class="flex items-center justify-between">
+                <div class="flex items-center justify-between gap-2 flex-wrap">
                     <span class="font-mono font-bold text-slate-900 bg-white px-2 py-0.5 rounded-lg border border-slate-200" x-text="selectedBooking.nomor_booking"></span>
-                    <span class="px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider bg-slate-900 text-white" x-text="selectedBooking.status"></span>
+                    <div class="flex items-center gap-1.5">
+                        <span class="px-2 py-0.5 rounded-md text-[10px] font-bold bg-slate-800 text-white" x-text="selectedBooking.tim"></span>
+                        <span class="px-2 py-0.5 rounded-md text-[10px] font-bold border border-slate-200 bg-white text-slate-700" x-text="selectedBooking.jenis_lokasi"></span>
+                        <span class="px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider bg-slate-900 text-white" x-text="selectedBooking.status"></span>
+                    </div>
                 </div>
                 <div class="pt-1">
                     <div class="font-extrabold text-slate-900 text-sm" x-text="selectedBooking.customer_name"></div>
@@ -185,20 +193,31 @@
                     </div>
                 </div>
 
-                <!-- Update Status Sesi -->
+                <!-- Update Tim & Status Sesi -->
                 @if(Auth::user()->isOwner())
-                    <div>
-                        <label class="block text-xs font-bold text-slate-700 mb-1.5">Status Jadwal & Reservasi</label>
-                        <select name="status" x-model="selectedBooking.status"
-                                class="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-slate-900 font-medium bg-white">
-                            <option value="Menunggu Konfirmasi">Menunggu Konfirmasi</option>
-                            <option value="Disetujui">Disetujui</option>
-                            <option value="Terjadwal">Terjadwal</option>
-                            <option value="Dibayar">Dibayar (Lunas)</option>
-                            <option value="Selesai">Selesai Pemotretan</option>
-                            <option value="Dibatalkan">Dibatalkan</option>
-                            <option value="Ditolak">Ditolak</option>
-                        </select>
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                        <div>
+                            <label class="block text-xs font-bold text-slate-700 mb-1.5">Tim Fotografer</label>
+                            <select name="tim" x-model="selectedBooking.tim"
+                                    class="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-slate-900 font-medium bg-white">
+                                <option value="Tim 1">Tim 1</option>
+                                <option value="Tim 2">Tim 2</option>
+                                <option value="Tim 3">Tim 3</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label class="block text-xs font-bold text-slate-700 mb-1.5">Status Jadwal & Reservasi</label>
+                            <select name="status" x-model="selectedBooking.status"
+                                    class="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-slate-900 font-medium bg-white">
+                                <option value="Menunggu Konfirmasi">Menunggu Konfirmasi</option>
+                                <option value="Disetujui">Disetujui</option>
+                                <option value="Terjadwal">Terjadwal</option>
+                                <option value="Dibayar">Dibayar (Lunas)</option>
+                                <option value="Selesai">Selesai Pemotretan</option>
+                                <option value="Dibatalkan">Dibatalkan</option>
+                                <option value="Ditolak">Ditolak</option>
+                            </select>
+                        </div>
                     </div>
                 @endif
 

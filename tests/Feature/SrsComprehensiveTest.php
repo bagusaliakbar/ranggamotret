@@ -627,19 +627,39 @@ test('SRS-F-08 TC-F-08.1..6: buat reservasi foto, validasi tanggal/bentrok jam, 
     expect($booking->status)->toBe('Menunggu Konfirmasi');
     $resStore->assertRedirect(route('payments.create', ['booking_id' => $booking->id]));
 
-    // AJAX check-jadwal mengembalikan slot 10:00 dan 11:00 (durasi 2 Jam: 10:00-12:00)
+    // AJAX check-jadwal mengembalikan booked_ranges dan sisa kuota tim (sisa 2 dari 3 tim)
     $this->actingAs($pelangganB)->getJson("/reservasi/check-jadwal?tanggal={$futureDate}")
         ->assertStatus(200)
         ->assertJsonPath('tanggal', $futureDate)
-        ->assertJsonFragment(['10:00']);
+        ->assertJsonPath('max_teams', 3)
+        ->assertJsonPath('slot_availability.10:00', 2)
+        ->assertJsonPath('slot_availability.11:00', 2);
 
-    // TC-F-08.3: Bentrok jadwal pada 11:00 (overlap interval 10:00-12:00) ditolak
+    // TC-F-08.3: Kapasitas 3 tim paralel (Tim 2 & Tim 3 masuk), lalu booking ke-4 di jam overlap ditolak
     $this->actingAs($pelangganB)->post('/reservasi', [
         'layanan_id' => $catalog['layanan']->id,
         'paket_id' => $catalog['paket']->id,
         'tanggal' => $futureDate,
         'waktu' => '11:00',
+        'jenis_lokasi' => 'Outdoor',
         'lokasi' => 'Taman Menteng',
+    ])->assertSessionHasNoErrors()->assertSessionHas('success');
+
+    $this->actingAs($pelangganB)->post('/reservasi', [
+        'layanan_id' => $catalog['layanan']->id,
+        'paket_id' => $catalog['paket']->id,
+        'tanggal' => $futureDate,
+        'waktu' => '10:00',
+        'jenis_lokasi' => 'Indoor',
+        'lokasi' => 'Studio RanggaMotret',
+    ])->assertSessionHasNoErrors()->assertSessionHas('success');
+
+    $this->actingAs($pelangganB)->post('/reservasi', [
+        'layanan_id' => $catalog['layanan']->id,
+        'paket_id' => $catalog['paket']->id,
+        'tanggal' => $futureDate,
+        'waktu' => '11:00',
+        'lokasi' => 'Kota Tua',
     ])->assertSessionHasErrors('waktu');
 
     // TC-F-08.4: Pelanggan melihat miliknya, akses ke milik orang lain 404, Owner akses /admin/bookings
@@ -794,7 +814,32 @@ test('SRS-F-010 TC-F-010.1..4: kalender jadwal owner vs pelanggan, detail modal,
         ->assertSee('RSV-FTG-TEST-001')
         ->assertDontSee('RSV-FTG-TEST-002');
 
-    // TC-F-010.4: Reschedule ke slot yang bentrok dengan booking B ditolak
+    // TC-F-010.4: Reschedule ke slot yang seluruh 3 timnya penuh ditolak
+    Reservasi::create([
+        'tipe' => 'fotografi',
+        'nomor_reservasi' => 'RSV-FTG-TEST-003',
+        'user_id' => $pelangganB->id,
+        'layanan_id' => $catalog['layanan']->id,
+        'paket_id' => $catalog['paket']->id,
+        'tanggal' => $dateB,
+        'waktu' => '14:00:00',
+        'lokasi' => 'Outdoor C',
+        'tim' => 'Tim 2',
+        'status' => 'Terjadwal',
+    ]);
+    Reservasi::create([
+        'tipe' => 'fotografi',
+        'nomor_reservasi' => 'RSV-FTG-TEST-004',
+        'user_id' => $pelangganB->id,
+        'layanan_id' => $catalog['layanan']->id,
+        'paket_id' => $catalog['paket']->id,
+        'tanggal' => $dateB,
+        'waktu' => '14:00:00',
+        'lokasi' => 'Indoor D',
+        'tim' => 'Tim 3',
+        'status' => 'Terjadwal',
+    ]);
+
     $this->actingAs($owner)->put("/jadwal/{$bookingA->id}", [
         'tanggal' => $dateB,
         'waktu' => '14:00',

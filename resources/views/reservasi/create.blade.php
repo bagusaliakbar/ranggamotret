@@ -37,10 +37,13 @@
         selectedPaket: '{{ $initialPaketId }}',
         tanggal: '{{ old('tanggal', date('Y-m-d')) }}',
         waktu: '{{ old('waktu', '') }}',
+        jenisLokasi: '{{ old('jenis_lokasi', 'Outdoor') }}',
         lokasi: '{{ old('lokasi', '') }}',
         todayStr: '{{ date('Y-m-d') }}',
         bookedSlots: @js($initialBookedSlots ?? []),
         bookedRanges: @js($initialBookedRanges ?? []),
+        slotAvailability: @js($initialSlotAvailability ?? []),
+        maxTeams: {{ $maxTeams ?? 3 }},
         isLoadingSlots: false,
         popularSlots: [
             '08:00', '09:00', '10:00', '11:00', '13:00', '14:00', '15:30', '16:30', '18:30', '19:30'
@@ -85,19 +88,28 @@
             }
             return false;
         },
+        selectJenisLokasi(type) {
+            this.jenisLokasi = type;
+            if (type === 'Indoor' && !this.lokasi) {
+                this.lokasi = 'Studio RanggaMotret';
+            } else if (type === 'Outdoor' && this.lokasi === 'Studio RanggaMotret') {
+                this.lokasi = '';
+            }
+        },
+        remainingTeams(timeStr) {
+            if (!timeStr) return this.maxTeams;
+            if (this.slotAvailability && Object.prototype.hasOwnProperty.call(this.slotAvailability, timeStr)) {
+                return Number(this.slotAvailability[timeStr]);
+            }
+            if (this.bookedRanges && this.bookedRanges.length > 0) {
+                const overlapCount = this.bookedRanges.filter(range => timeStr >= range.start && timeStr < range.end).length;
+                return Math.max(0, this.maxTeams - overlapCount);
+            }
+            return this.maxTeams;
+        },
         isBooked(timeStr) {
             if (!timeStr) return false;
-            // Cek apakah slot populer persis ada di bookedSlots
-            if (this.bookedSlots && this.bookedSlots.includes(timeStr)) {
-                return true;
-            }
-            // Cek apakah waktu kustom berada di dalam rentang sesi [start, end)
-            if (this.bookedRanges && this.bookedRanges.length > 0) {
-                return this.bookedRanges.some(range => {
-                    return timeStr >= range.start && timeStr < range.end;
-                });
-            }
-            return false;
+            return this.remainingTeams(timeStr) <= 0;
         },
         fetchBookedSlots() {
             this.isLoadingSlots = true;
@@ -106,6 +118,8 @@
                 .then(data => {
                     this.bookedSlots = data.booked_slots || [];
                     this.bookedRanges = data.booked_ranges || [];
+                    this.slotAvailability = data.slot_availability || {};
+                    this.maxTeams = data.max_teams || 3;
                     this.checkAndAdjustTime();
                 })
                 .catch(err => {
@@ -290,7 +304,13 @@
                             <!-- Real-time warning if slot is booked / clash -->
                             <div x-show="!isPastTime(waktu) && isBooked(waktu)" x-cloak class="mt-2 p-2.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-[11px] font-medium flex items-center gap-1.5">
                                 <i class="ph-duotone ph-warning-circle text-rose-600"></i>
-                                <span>Jam sesi <strong x-text="waktu"></strong> sudah direservasi oleh pelanggan lain. Silakan pilih jam lain.</span>
+                                <span>Seluruh tim fotografer (<strong x-text="maxTeams"></strong> Tim) pada jam <strong x-text="waktu"></strong> sudah penuh. Silakan pilih jam lain.</span>
+                            </div>
+
+                            <!-- Remaining team info when partial quota taken -->
+                            <div x-show="waktu && !isPastTime(waktu) && !isBooked(waktu) && remainingTeams(waktu) < maxTeams" x-cloak class="mt-2 p-2.5 rounded-xl bg-amber-50 border border-amber-200 text-amber-800 text-[11px] font-medium flex items-center gap-1.5">
+                                <i class="ph-duotone ph-users-three text-amber-600"></i>
+                                <span>Sisa <strong x-text="remainingTeams(waktu)"></strong> dari <strong x-text="maxTeams"></strong> tim tersedia pada jam <strong x-text="waktu"></strong> WIB.</span>
                             </div>
                         </div>
 
@@ -306,7 +326,8 @@
                                 </span>
                                 <div class="flex items-center gap-3 text-[10px] text-slate-500 font-semibold">
                                     <span class="flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-emerald-500 inline-block"></span> Tersedia</span>
-                                    <span class="flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-rose-500 inline-block"></span> Terisi / Bentrok</span>
+                                    <span class="flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-amber-500 inline-block"></span> Terbatas</span>
+                                    <span class="flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-rose-500 inline-block"></span> Penuh (<span x-text="maxTeams"></span> Tim)</span>
                                 </div>
                             </div>
 
@@ -324,8 +345,13 @@
                                         }">
                                         <span x-text="slot"></span>
                                         <span x-show="isPastTime(slot)" class="text-[9px] font-normal no-underline text-slate-400">(lewat)</span>
+                                        <span x-show="!isPastTime(slot) && !isBooked(slot) && remainingTeams(slot) < maxTeams"
+                                              class="text-[9px] font-extrabold no-underline px-1.5 py-0.5 rounded-md"
+                                              :class="waktu === slot ? 'bg-amber-400 text-slate-950' : 'bg-amber-100 text-amber-800'">
+                                            Sisa <span x-text="remainingTeams(slot)"></span> Tim
+                                        </span>
                                         <span x-show="isBooked(slot) && !isPastTime(slot)" class="text-[9px] font-bold no-underline text-rose-600 flex items-center gap-0.5">
-                                            <i class="ph-duotone ph-lock-key text-[10px]"></i> (Terisi)
+                                            <i class="ph-duotone ph-lock-key text-[10px]"></i> (Penuh)
                                         </span>
                                     </button>
                                 </template>
@@ -333,22 +359,66 @@
 
                             <!-- Booked Ranges Info Box -->
                             <template x-if="bookedRanges && bookedRanges.length > 0">
-                                <div class="p-3 bg-white rounded-xl border border-rose-200 text-xs space-y-1 mt-2">
-                                    <div class="flex items-center gap-1.5 font-bold text-rose-800 text-[11px]">
-                                        <i class="ph-duotone ph-calendar-x text-rose-600 text-sm"></i>
-                                        <span>Jadwal yang Telah Direservasi pada Tanggal Ini:</span>
+                                <div class="p-3 bg-white rounded-xl border border-slate-200 text-xs space-y-1.5 mt-2">
+                                    <div class="flex items-center justify-between gap-2 font-bold text-slate-800 text-[11px]">
+                                        <span class="flex items-center gap-1.5">
+                                            <i class="ph-duotone ph-users-three text-amber-600 text-sm"></i>
+                                            <span>Jadwal Tim Aktif pada Tanggal Ini:</span>
+                                        </span>
+                                        <span class="text-[10px] text-slate-500 font-semibold">Kapasitas: <span x-text="maxTeams"></span> Tim Paralel</span>
                                     </div>
                                     <div class="flex flex-wrap gap-2 pt-1">
                                         <template x-for="range in bookedRanges" :key="range.booking_id">
-                                            <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-rose-50 border border-rose-200 text-[11px] font-bold text-rose-800">
-                                                <i class="ph-duotone ph-clock text-rose-600"></i>
+                                            <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-50 border border-slate-200 text-[11px] font-bold text-slate-800">
+                                                <i class="ph-duotone ph-clock text-amber-600"></i>
                                                 <span x-text="range.start + ' - ' + range.end + ' WIB'"></span>
-                                                <span class="text-[10px] text-rose-600 font-medium" x-text="'(' + range.layanan + ')'"></span>
+                                                <span class="px-1.5 py-0.5 rounded bg-slate-900 text-white text-[9px]" x-text="range.tim"></span>
+                                                <span class="text-[10px] text-slate-500 font-medium" x-text="'(' + range.jenis_lokasi + ' • ' + range.layanan + ')'"></span>
                                             </span>
                                         </template>
                                     </div>
                                 </div>
                             </template>
+                        </div>
+
+                        <!-- Jenis Lokasi: Indoor / Outdoor -->
+                        <div class="md:col-span-2 space-y-2.5">
+                            <label class="block text-slate-700 font-bold text-xs">Jenis Lokasi Pemotretan <span class="text-rose-500">*</span></label>
+                            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                                <label @click="selectJenisLokasi('Indoor')"
+                                       class="p-4 rounded-2xl border cursor-pointer flex items-center gap-3.5 transition-all hover:border-slate-400"
+                                       :class="jenisLokasi === 'Indoor' ? 'border-slate-900 ring-2 ring-slate-900 ring-offset-1 bg-slate-50' : 'border-slate-200 bg-white'">
+                                    <input type="radio" name="jenis_lokasi" value="Indoor" x-model="jenisLokasi" class="sr-only">
+                                    <div class="w-10 h-10 rounded-xl flex items-center justify-center text-lg shrink-0"
+                                         :class="jenisLokasi === 'Indoor' ? 'bg-slate-900 text-white' : 'bg-slate-100 text-slate-600'">
+                                        <i class="ph-duotone ph-house-line"></i>
+                                    </div>
+                                    <div class="flex-1 min-w-0">
+                                        <div class="font-extrabold text-slate-900 text-xs flex items-center justify-between">
+                                            <span>Indoor (Studio)</span>
+                                            <i x-show="jenisLokasi === 'Indoor'" class="ph-duotone ph-check-circle text-emerald-600 text-sm"></i>
+                                        </div>
+                                        <p class="text-[11px] text-slate-500 font-medium mt-0.5">Sesi di dalam ruangan / Studio RanggaMotret.</p>
+                                    </div>
+                                </label>
+
+                                <label @click="selectJenisLokasi('Outdoor')"
+                                       class="p-4 rounded-2xl border cursor-pointer flex items-center gap-3.5 transition-all hover:border-slate-400"
+                                       :class="jenisLokasi === 'Outdoor' ? 'border-slate-900 ring-2 ring-slate-900 ring-offset-1 bg-slate-50' : 'border-slate-200 bg-white'">
+                                    <input type="radio" name="jenis_lokasi" value="Outdoor" x-model="jenisLokasi" class="sr-only">
+                                    <div class="w-10 h-10 rounded-xl flex items-center justify-center text-lg shrink-0"
+                                         :class="jenisLokasi === 'Outdoor' ? 'bg-slate-900 text-white' : 'bg-slate-100 text-slate-600'">
+                                        <i class="ph-duotone ph-sun-horizon"></i>
+                                    </div>
+                                    <div class="flex-1 min-w-0">
+                                        <div class="font-extrabold text-slate-900 text-xs flex items-center justify-between">
+                                            <span>Outdoor (Venue / Lokasi Klien)</span>
+                                            <i x-show="jenisLokasi === 'Outdoor'" class="ph-duotone ph-check-circle text-emerald-600 text-sm"></i>
+                                        </div>
+                                        <p class="text-[11px] text-slate-500 font-medium mt-0.5">Sesi luar ruangan, taman, gedung, atau lokasi pilihan Anda.</p>
+                                    </div>
+                                </label>
+                            </div>
                         </div>
 
                         <!-- Venue Location -->
@@ -399,6 +469,10 @@
                             <div class="flex items-center justify-between text-[11px]">
                                 <span class="text-slate-500"><i class="ph-duotone ph-clock mr-1"></i> Jam:</span>
                                 <span class="font-bold text-slate-900" x-text="waktu ? waktu + ' WIB' : 'Belum dipilih'"></span>
+                            </div>
+                            <div class="flex items-center justify-between text-[11px]">
+                                <span class="text-slate-500"><i class="ph-duotone ph-map-pin mr-1"></i> Tipe Lokasi:</span>
+                                <span class="font-bold text-slate-900" x-text="jenisLokasi === 'Indoor' ? 'Indoor (Studio)' : 'Outdoor (Venue)'"></span>
                             </div>
                             <div class="flex items-center justify-between text-[11px]">
                                 <span class="text-slate-500"><i class="ph-duotone ph-users mr-1"></i> Kru Foto:</span>

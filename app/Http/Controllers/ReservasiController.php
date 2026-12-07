@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 use App\Models\Reservasi;
 use App\Models\Katalog;
 use App\Models\Paket;
@@ -84,20 +85,26 @@ class ReservasiController extends Controller
     private function getBookedScheduleData($tanggal)
     {
         $popularSlots = ['08:00', '09:00', '10:00', '11:00', '13:00', '14:00', '15:30', '16:30', '18:30', '19:30'];
-        
+        $maxTeams = count(Reservasi::TEAMS);
+
         $bookings = Reservasi::with(['paket', 'layanan'])
+            ->where(function ($q) {
+                $q->where('tipe', 'fotografi')
+                  ->orWhereNull('tipe');
+            })
             ->where('tanggal', $tanggal)
-            ->whereIn('status', ['Menunggu Konfirmasi', 'Menunggu Pembayaran', 'Disetujui', 'Dibayar', 'Terjadwal'])
+            ->whereIn('status', Reservasi::ACTIVE_BOOKING_STATUSES)
             ->get();
 
         $bookedRanges = [];
         $occupiedSlots = [];
+        $slotAvailability = [];
 
         foreach ($bookings as $b) {
             $startTime = substr($b->waktu, 0, 5);
             $durasiStr = $b->paket->durasi ?? '2';
             $durationHours = (int) filter_var($durasiStr, FILTER_SANITIZE_NUMBER_INT) ?: 2;
-            
+
             try {
                 $startCarbon = Carbon::createFromFormat('H:i', $startTime);
                 $endCarbon = (clone $startCarbon)->addHours($durationHours);
@@ -113,28 +120,38 @@ class ReservasiController extends Controller
                 'layanan' => $b->layanan->nama ?? 'Sesi Foto',
                 'paket' => $b->paket->nama_paket ?? 'Paket',
                 'durasi' => $durationHours . ' Jam',
+                'tim' => $b->tim ?? 'Tim 1',
+                'jenis_lokasi' => $b->jenis_lokasi ?? 'Outdoor',
             ];
         }
 
         foreach ($popularSlots as $slot) {
+            $overlapCount = 0;
             try {
                 $slotCarbon = Carbon::createFromFormat('H:i', $slot);
                 foreach ($bookedRanges as $range) {
                     $rangeStart = Carbon::createFromFormat('H:i', $range['start']);
                     $rangeEnd = Carbon::createFromFormat('H:i', $range['end']);
                     if ($slotCarbon >= $rangeStart && $slotCarbon < $rangeEnd) {
-                        $occupiedSlots[] = $slot;
-                        break;
+                        $overlapCount++;
                     }
                 }
             } catch (\Exception $e) {
                 // ignore format issue
+            }
+
+            $remaining = max(0, $maxTeams - $overlapCount);
+            $slotAvailability[$slot] = $remaining;
+            if ($remaining === 0) {
+                $occupiedSlots[] = $slot;
             }
         }
 
         return [
             'bookedSlots' => array_values(array_unique($occupiedSlots)),
             'bookedRanges' => $bookedRanges,
+            'slotAvailability' => $slotAvailability,
+            'maxTeams' => $maxTeams,
         ];
     }
 
@@ -150,6 +167,8 @@ class ReservasiController extends Controller
             'tanggal' => $tanggal,
             'booked_slots' => $scheduleData['bookedSlots'],
             'booked_ranges' => $scheduleData['bookedRanges'],
+            'slot_availability' => $scheduleData['slotAvailability'],
+            'max_teams' => $scheduleData['maxTeams'],
         ]);
     }
 
@@ -170,13 +189,17 @@ class ReservasiController extends Controller
         $scheduleData = $this->getBookedScheduleData($initialDate);
         $initialBookedSlots = $scheduleData['bookedSlots'];
         $initialBookedRanges = $scheduleData['bookedRanges'];
+        $initialSlotAvailability = $scheduleData['slotAvailability'];
+        $maxTeams = $scheduleData['maxTeams'];
 
         return view('reservasi.create', compact(
             'layananList',
             'layananId',
             'selectedPaket',
             'initialBookedSlots',
-            'initialBookedRanges'
+            'initialBookedRanges',
+            'initialSlotAvailability',
+            'maxTeams'
         ));
     }
 
@@ -190,6 +213,7 @@ class ReservasiController extends Controller
             'paket_id' => 'required|exists:paket,id,status,aktif',
             'tanggal' => 'required|date|after_or_equal:today',
             'waktu' => 'required|date_format:H:i',
+            'jenis_lokasi' => 'nullable|in:Indoor,Outdoor',
             'lokasi' => 'required|string|max:255',
             'kebutuhan_khusus' => 'nullable|string',
         ], [
@@ -215,66 +239,57 @@ class ReservasiController extends Controller
             }
         }
 
-        // Validasi bentrok jadwal sesi foto
+        // Validasi ketersediaan tim fotografer (maks 3 tim paralel per rentang waktu)
         $paket = Paket::find($validated['paket_id']);
         $requestedDurationHours = (int) filter_var($paket->durasi ?? '2', FILTER_SANITIZE_NUMBER_INT) ?: 2;
-        
-        try {
-            $requestedStart = Carbon::createFromFormat('H:i', $validated['waktu']);
-        } catch (\Exception $e) {
-            $requestedStart = Carbon::parse($validated['waktu']);
-        }
-        $requestedEnd = (clone $requestedStart)->addHours($requestedDurationHours);
+        $jenisLokasi = $validated['jenis_lokasi'] ?? 'Outdoor';
 
-        $existingBookings = Reservasi::with('paket')
-            ->where('tanggal', $validated['tanggal'])
-            ->whereIn('status', ['Menunggu Konfirmasi', 'Menunggu Pembayaran', 'Disetujui', 'Dibayar', 'Terjadwal'])
-            ->get();
+        $booking = DB::transaction(function () use ($validated, $requestedDurationHours, $jenisLokasi) {
+            $availableTeam = Reservasi::findAvailableTeam(
+                $validated['tanggal'],
+                $validated['waktu'],
+                $requestedDurationHours
+            );
 
-        foreach ($existingBookings as $eb) {
-            $existingStartTime = substr($eb->waktu, 0, 5);
-            $existingDuration = (int) filter_var($eb->paket->durasi ?? '2', FILTER_SANITIZE_NUMBER_INT) ?: 2;
-            try {
-                $existingStart = Carbon::createFromFormat('H:i', $existingStartTime);
-            } catch (\Exception $e) {
-                $existingStart = Carbon::parse($existingStartTime);
+            if (!$availableTeam) {
+                return null;
             }
-            $existingEnd = (clone $existingStart)->addHours($existingDuration);
 
-            // Deteksi bentrok: interval A overlap interval B jika (StartA < EndB) && (EndA > StartB)
-            if ($requestedStart < $existingEnd && $requestedEnd > $existingStart) {
-                return back()->withInput()->withErrors([
-                    'waktu' => 'Maaf, jadwal sesi pada jam ' . $validated['waktu'] . ' (estimasi durasi ' . $requestedDurationHours . ' jam) bentrok dengan jadwal reservasi yang sudah ada (' . $existingStart->format('H:i') . ' - ' . $existingEnd->format('H:i') . ' WIB). Silakan pilih jam atau tanggal lain.'
-                ]);
-            }
+            $bookingNumber = Reservasi::generateNomorReservasi('fotografi');
+
+            return Reservasi::create([
+                'tipe' => 'fotografi',
+                'nomor_reservasi' => $bookingNumber,
+                'nomor_booking' => $bookingNumber,
+                'user_id' => Auth::id(),
+                'layanan_id' => $validated['layanan_id'],
+                'paket_id' => $validated['paket_id'],
+                'tanggal' => $validated['tanggal'],
+                'waktu' => $validated['waktu'],
+                'lokasi' => $validated['lokasi'],
+                'jenis_lokasi' => $jenisLokasi,
+                'tim' => $availableTeam,
+                'kebutuhan_khusus' => $validated['kebutuhan_khusus'] ?? null,
+                'status' => 'Menunggu Konfirmasi',
+            ]);
+        });
+
+        if (!$booking) {
+            return back()->withInput()->withErrors([
+                'waktu' => 'Maaf, seluruh tim fotografer (' . count(Reservasi::TEAMS) . ' Tim) pada jam ' . $validated['waktu'] . ' WIB (estimasi durasi ' . $requestedDurationHours . ' jam) sudah penuh terisi. Silakan pilih jam atau tanggal lain.'
+            ]);
         }
-
-        $bookingNumber = Reservasi::generateNomorReservasi('fotografi');
-
-        $booking = Reservasi::create([
-            'tipe' => 'fotografi',
-            'nomor_reservasi' => $bookingNumber,
-            'nomor_booking' => $bookingNumber,
-            'user_id' => Auth::id(),
-            'layanan_id' => $validated['layanan_id'],
-            'paket_id' => $validated['paket_id'],
-            'tanggal' => $validated['tanggal'],
-            'waktu' => $validated['waktu'],
-            'lokasi' => $validated['lokasi'],
-            'kebutuhan_khusus' => $validated['kebutuhan_khusus'] ?? null,
-            'status' => 'Menunggu Konfirmasi',
-        ]);
 
         // Notifikasi ke Admin
         Notifikasi::create([
             'user_id' => 1,
             'judul' => 'Reservasi Fotografi Baru',
-            'pesan' => 'Reservasi baru ' . $bookingNumber . ' dari ' . Auth::user()->name,
+            'pesan' => 'Reservasi baru ' . $booking->nomor_reservasi . ' (' . $booking->jenis_lokasi . ' • ' . $booking->tim . ') dari ' . Auth::user()->name,
             'link' => '/admin/bookings/' . $booking->id,
         ]);
 
         return redirect()->route('payments.create', ['booking_id' => $booking->id])
-            ->with('success', 'Reservasi sesi foto ' . $bookingNumber . ' berhasil dibuat! Silakan selesaikan pembayaran untuk mengunci jadwal pemotretan Anda.');
+            ->with('success', 'Reservasi sesi foto ' . $booking->nomor_reservasi . ' (' . $booking->jenis_lokasi . ' • ' . $booking->tim . ') berhasil dibuat! Silakan selesaikan pembayaran untuk mengunci jadwal pemotretan Anda.');
     }
 
     /**

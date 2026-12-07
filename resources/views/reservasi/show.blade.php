@@ -114,7 +114,20 @@
                             <span class="text-slate-500 font-medium block">Waktu Sesi:</span>
                             <span class="font-bold text-slate-900">{{ substr($booking->waktu, 0, 5) }} WIB</span>
                         </div>
-                        <div class="col-span-2">
+                        <div>
+                            <span class="text-slate-500 font-medium block">Tipe Lokasi &amp; Tim:</span>
+                            <div class="flex flex-wrap items-center gap-1.5 mt-1">
+                                <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md border text-[11px] font-bold {{ ($booking->jenis_lokasi ?? 'Outdoor') === 'Indoor' ? 'bg-indigo-50 text-indigo-700 border-indigo-200' : 'bg-emerald-50 text-emerald-700 border-emerald-200' }}">
+                                    <i class="ph-duotone {{ ($booking->jenis_lokasi ?? 'Outdoor') === 'Indoor' ? 'ph-house-line' : 'ph-sun-horizon' }}"></i>
+                                    <span>{{ $booking->jenis_lokasi ?? 'Outdoor' }}</span>
+                                </span>
+                                <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-slate-900 text-white text-[11px] font-bold">
+                                    <i class="ph-duotone ph-users-three"></i>
+                                    <span>{{ $booking->tim ?? 'Tim 1' }}</span>
+                                </span>
+                            </div>
+                        </div>
+                        <div>
                             <span class="text-slate-500 font-medium block">Lokasi:</span>
                             <span class="font-bold text-slate-900">{{ $booking->lokasi }}</span>
                         </div>
